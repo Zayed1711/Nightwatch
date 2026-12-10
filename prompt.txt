@@ -29,6 +29,7 @@ f.small_card_10m = card payments of at most 100, 10 min; f.tr_max_60m = largest 
 f.last_memo (last transfer), f.last_out_memo (last transfer or cash-out), f.last_reset_method, f.new_device (new device id of the last device change)
 f.mins_since_device_change, f.mins_since_fail, f.mins_since_login (last successful), f.mins_since_out, f.mins_since_reset, f.mins_since_sim_swap
 f.small_card_10m already means "at most 100 Taka" and f.dev_big_60m already means "at least 10000 Taka": never add a separate amount condition for those limits.
+Only the listed windows exist. A count or sum over any other window (for example payments in 45 minutes) is "unknown.<short_name>_45m", never the nearest feature.
 Do not add the window numbers as values; "in the 10 minutes before" is part of the feature name.
 
 Example input: {"0":"If the customer has failed to log in 2 or more times in the 45 minutes before this event, and their SIM was swapped 60 minutes ago or less, hold it for the analysts as an account takeover, and keep checking the rest."}

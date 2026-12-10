@@ -31,6 +31,10 @@ def is_int(x):
     return isinstance(x, int) and not isinstance(x, bool)
 
 
+def is_count(x):
+    return is_int(x) and x >= 0
+
+
 def is_str(x):
     return isinstance(x, str)
 
@@ -63,9 +67,9 @@ BLOCKS = {
         "id": is_str,
         "segment": one_of("STUDENT", "SALARIED", "BUSINESS", "ELDERLY", "EXPAT_FAMILY", "GENERAL"),
         "age_band": one_of("18-25", "26-35", "36-45", "46-59", "60+"),
-        "account_age_days": is_int,
-        "last_active_days": is_int,
-        "avg_monthly_out": is_int,
+        "account_age_days": is_count,
+        "last_active_days": is_count,
+        "avg_monthly_out": is_count,
         "home_geo": is_str,
     },
     "beneficiary": PAYEE,
@@ -74,8 +78,8 @@ BLOCKS = {
     "config": {
         "night_start": is_time,
         "night_end": is_time,
-        "hold_capacity_per_hour": is_int,
-        "gap_timeout_ms": is_int,
+        "hold_capacity_per_hour": is_count,
+        "gap_timeout_ms": is_count,
         "accounts": lambda x: isinstance(x, list),
         "rules": is_rules,
     },
@@ -121,6 +125,8 @@ def check_envelope(ev):
         return "INVALID_FIELD"
     if not is_time(ev["ts"]) or not is_time(ev["received_at"]):
         return "INVALID_FIELD"
+    if ev["received_at"] < ev["ts"]:  # same format, so text compare works
+        return "INVALID_FIELD"
     if ev["type"] not in FIELDS:
         return "UNKNOWN_TYPE"
     return None
@@ -143,6 +149,8 @@ def check_fields(ev):
         if "first_seen" not in counterparty:
             return "MISSING_FIELD"
         if counterparty["first_seen"] is not None and not matches(counterparty["first_seen"], DATE):
+            return "INVALID_FIELD"
+        if ev["rail"] == "INTERNAL" and counterparty["account_id"] == ev["account_id"]:
             return "INVALID_FIELD"
     if ev["type"] in ("TRANSFER", "MFS_CASHOUT") and ev.get("memo") is not None and not is_str(ev["memo"]):
         return "INVALID_FIELD"

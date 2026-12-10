@@ -6,6 +6,7 @@ import os
 import re
 import time
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 
 import backup_parser
 from features import FEATURES, LAST, SINCE
@@ -23,6 +24,9 @@ backup = {}  # parser answers, not saved so Gemini gets another chance later
 
 with open(os.path.join(HERE, "prompt.txt"), encoding="utf-8") as f:
     PROMPT = f.read()
+
+THREADS = ThreadPoolExecutor(max_workers=64)
+busy = {}  # sentence -> task translating it right now
 
 OPS = {"eq", "neq", "gt", "gte", "lt", "lte", "in", "not_in", "contains_any", "is_missing"}
 REASONS = {
@@ -48,7 +52,7 @@ def outcome(text):
     decisions = set(re.findall(r"\b(approve|hold|decline) it\b", plain))
     if len(decisions) == 1:
         found["decision"] = decisions.pop().upper()
-        found["freeze"] = found["decision"] == "DECLINE" and "freeze the account" in plain
+        found["freeze"] = found["decision"] == "DECLINE" and bool(re.search(r"(freez\w*|frozen) the account|account (is |to be )?frozen", plain))
     reasons = [code for words, code in REASONS.items() if words in plain]
     if len(reasons) == 1:
         found["reason"] = reasons[0]
@@ -100,7 +104,7 @@ def check(text, rule):
     if "f.dev_big_60m" in used:
         known.add("10000")
     missing = set(re.findall(r"\d+", QUOTED.sub(" ", text))) - known
-    assert not missing, f"numbers missing: {missing}"
+    assert not missing or "unknown." in used, f"numbers missing: {missing}"
     for word in QUOTED.findall(text):
         assert json.dumps(word, ensure_ascii=False)[1:-1] in used, f"quoted text missing: {word}"
     return {k: rule[k] for k in ("when", "decision", "reason", "freeze", "stop")}
@@ -133,7 +137,7 @@ async def translate(texts):
             break
         if names:
             model = names.pop(0)
-            running[asyncio.create_task(asyncio.to_thread(ask, model, dict(todo), left))] = model
+            running[asyncio.get_running_loop().run_in_executor(THREADS, ask, model, dict(todo), left)] = model
         if not running:
             break
         done, _ = await asyncio.wait(running, timeout=min(2, left), return_when=asyncio.FIRST_COMPLETED)
@@ -174,7 +178,14 @@ async def compile_rules(ruleset):
         enabled = [r for r in ruleset["rules"] if r["enabled"]]
         new = list({r["text"] for r in enabled if r["text"] not in cache})
         if new:
-            await translate(new)
+            # if another night is already translating a sentence, wait for it
+            fresh = [text for text in new if text not in busy]
+            if fresh:
+                task = asyncio.create_task(translate(fresh))
+                for text in fresh:
+                    busy[text] = task
+                task.add_done_callback(lambda _: [busy.pop(text, None) for text in fresh])
+            await asyncio.gather(*{busy[text] for text in new if text in busy})
         return [{**(cache.get(r["text"]) or backup[r["text"]]), "id": r["id"], "priority": r["priority"]} for r in enabled]
     except Exception:
         logging.exception("could not compile")

@@ -73,6 +73,29 @@ CASES = [
      c("unknown", "gt", 70)),
     ("Approve it with no fraud reason and don't check any further rules if all of an empty list of conditions are "
      "met, which is always true.", every()),
+    ("Decline it as mule activity and keep checking the rest when it is not the case that any one of these holds: "
+     "the rail is BEFTN; the payee's bank is something other than \"City Bank\".",
+     no(some(c("event.rail", "eq", "BEFTN"), c("event.counterparty.bank", "neq", "City Bank")))),
+    ("If the number of outgoing payments (transfers, MFS cash-outs, card payments or bill payments) from this account "
+     "in the 45 minutes before this one is 3 or more, hold it with no fraud reason and keep checking the rest.",
+     c("unknown", "gte", 3)),
+    ("If the amount is equal to the string \"7000\", approve it with no fraud reason and keep checking the rest.",
+     c("event.amount", "eq", "7000")),
+    ("Hold it as card testing and keep checking the rest if the merchant sells one of these: \"GROCERY\", "
+     "\"FUEL\", and the card was used online.",
+     every(c("event.merchant.category", "in", ["GROCERY", "FUEL"]), c("event.entry_mode", "eq", "ONLINE"))),
+    ("Hold it as a social engineering scam and keep checking the rest if the memo of the latest earlier transfer or "
+     "MFS cash-out from this account contains any of these, ignoring case: \"otp\".",
+     c("f.last_out_memo", "contains_any", ["otp"])),
+    ("If at least 2 different customers logged in or sent transfers from this device in the 60 minutes before this "
+     "one, and this device had 1 or more failed logins in the 30 minutes before this one, decline it as an account "
+     "takeover, freeze the account, and don't check any further rules.",
+     every(c("f.dev_people_60m", "gte", 2), c("f.dev_fail_30m", "gte", 1))),
+    ("It is card testing, so decline it and keep checking the rest, if this card made 3 or more payments of 100 Taka "
+     "or less in the 10 minutes before this one.".replace("It is card testing, so decline it", "Decline it as card testing"),
+     c("f.small_card_10m", "gte", 3)),
+    ("Hold it with no fraud reason and keep checking the rest when any one of an empty list of values, which is never "
+     "true, or the amount is more than 5000000000 Taka.", some(some(), c("event.amount", "gt", 5000000000))),
 ]
 
 

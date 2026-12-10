@@ -140,6 +140,17 @@ def check(text, rule):
     return compiled, complaints(text, rule)
 
 
+turn = 0
+
+
+def next_key():
+    # GEMINI_API_KEY may hold several keys separated by commas, we take turns
+    global turn
+    keys = os.environ.get("GEMINI_API_KEY", "").split(",")
+    turn += 1
+    return keys[turn % len(keys)].strip()
+
+
 def ask(model, texts, timeout):
     body = {
         "contents": [{"parts": [{"text": PROMPT + json.dumps(texts, ensure_ascii=False)}]}],
@@ -148,7 +159,7 @@ def ask(model, texts, timeout):
     request = urllib.request.Request(
         f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
         data=json.dumps(body).encode(),
-        headers={"content-type": "application/json", "x-goog-api-key": os.environ.get("GEMINI_API_KEY", "")},
+        headers={"content-type": "application/json", "x-goog-api-key": next_key()},
     )
     with urllib.request.urlopen(request, timeout=timeout) as response:
         data = json.load(response)
@@ -159,15 +170,17 @@ async def translate(texts):
     # asks one model, and starts the next one if there is no good answer after 2 seconds
     start = time.monotonic()
     todo = {str(i): t for i, t in enumerate(texts)}
-    names = models() * 2
+    names = models()
+    tries = 0
     running = {}  # task -> model name
     doubtful = {}  # answers that did not pass every word check
     while todo:
         left = BUDGET - (time.monotonic() - start)
         if left < 0.5:
             break
-        if names:
-            model = names.pop(0)
+        if len(running) < 3 and tries < 30:
+            model = names[tries % len(names)]
+            tries += 1
             running[asyncio.get_running_loop().run_in_executor(THREADS, ask, model, dict(todo), left)] = model
         if not running:
             break
@@ -178,7 +191,7 @@ async def translate(texts):
                 result = task.result()
             except Exception as error:
                 logging.warning("%s failed: %r", model, error)
-                await asyncio.sleep(0.2)
+                await asyncio.sleep(0.4)  # busy servers need a short pause
                 continue
             for number, text in list(todo.items()):
                 try:

@@ -56,7 +56,7 @@ Python, FastAPI, Uvicorn, nginx, systemd, Ubuntu VPS.
 
 ## AI tools and models used
 - **Claude Code (Claude Sonnet 5.5)**: planning, writing and testing the code.
-- **Google Gemini** (`gemini-3.5-flash-lite`, fallback `gemini-3.1-flash-lite`): translates rule sentences while the service runs.
+- **Google Gemini** (`gemini-3.5-flash-lite`, `gemini-flash-lite-latest`, `gemini-3.6-flash`, `gemini-3-flash-preview`, `gemini-3.1-flash-lite`): translates rule sentences while the service runs.
 
 ## Open-source libraries
 FastAPI, Uvicorn (and their dependencies). `httpx` is used by the local test client.

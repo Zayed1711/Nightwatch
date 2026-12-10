@@ -36,7 +36,7 @@ QUOTED = re.compile(r'["“]([^"“”]*)["”]')
 
 
 def models():
-    names = os.environ.get("GEMINI_MODELS", "gemini-3.5-flash-lite,gemini-2.5-flash,gemini-3.1-flash-lite")
+    names = os.environ.get("GEMINI_MODELS", "gemini-3.5-flash-lite,gemini-3.1-flash-lite")
     return names.split(",")
 
 
@@ -117,6 +117,7 @@ async def translate(texts):
         left = BUDGET - (time.monotonic() - start)
         if not todo or left < 1:
             break
+        left = min(left, 3.5)  # one slow call must not use up all the time
         try:
             result = await asyncio.wait_for(asyncio.to_thread(ask, model, todo, left), left)
         except Exception as error:

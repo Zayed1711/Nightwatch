@@ -1,0 +1,70 @@
+# Night Watch (Byte City AI Hackathon, Mission 01)
+
+A bank fraud rule engine as an HTTP API. It receives the events of a "night", keeps every balance right, and applies fraud rules that arrive as spoken English.
+
+Live: `https://nightwatch.antonymstudios.com` (`GET /health`, `POST /decide`)
+
+## How it works
+
+```
+request -> validate -> put in order -> bank checks -> rules -> ledger -> reply
+```
+
+**The AI only translates rules. Plain code makes every decision**, so the same input always gives the same answer and every decision can be explained.
+
+| File | What it does |
+|---|---|
+| `main.py` | the two endpoints |
+| `validate.py` | error codes for bad input |
+| `sequencer.py` | out-of-order, duplicate and lost events |
+| `bank.py` | balances, holds, freezes, analyst verdicts |
+| `rules.py` | strict rule evaluator |
+| `features.py` | every fact and feature a rule can read |
+| `compiler.py` | English to JSON with Gemini, checked by code and cached on disk |
+| `backup_parser.py` | handles simple sentences if Gemini is unavailable |
+
+### Checking the AI
+- Decision, reason, freeze and stop are read from the fixed outcome words by code.
+- Every number and quoted word in the sentence must appear in the JSON.
+- A rule that fails the check is retried. If it still fails we answer `422` and keep the old rules.
+- The backup parser only answers when it is sure, otherwise it gives up.
+
+## Run it
+
+Needs Python 3.10+ and a Gemini API key.
+
+```
+pip install -r requirements.txt
+echo GEMINI_API_KEY=your_key > .env
+uvicorn main:app --port 8000 --workers 1
+```
+
+Use **one worker only**, because all state is in memory.
+
+## Test
+
+```
+python test_edge.py
+python backup_parser.py
+python test_night0.py http://127.0.0.1:8000 path/to/Night_Watch_Night_0.json
+```
+
+## Tech stack
+Python, FastAPI, Uvicorn, nginx, systemd, Ubuntu VPS.
+
+## AI tools and models used
+- **Claude Code (Claude Sonnet 5.5)**: planning, writing and testing the code.
+- **Google Gemini** (`gemini-3.5-flash-lite`, fallback `gemini-3.1-flash-lite`): translates rule sentences while the service runs.
+
+## Open-source libraries
+FastAPI, Uvicorn (and their dependencies). `httpx` is used by the local test client.
+
+## Assumption
+The problem documents do not say how to combine several matching rules. We take the strictest decision (DECLINE > HOLD > APPROVE) and list the reasons in rule order.
+
+## Limits
+- State is lost if the process restarts.
+- Free Gemini keys have rate limits. The cache and backup parser reduce, but do not remove, this risk.
+
+## Future work: a local small language model
+A bank should not send its fraud rules to an outside company. We plan to replace Gemini with a small language model running on the bank's own server, so rules and data never leave it. It would sit behind the same code checks, so a weak translation is still rejected.

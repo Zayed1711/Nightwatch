@@ -3,7 +3,7 @@ import json
 import os
 
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 
 import validate
 from sequencer import Night
@@ -27,6 +27,12 @@ def error(code):
 
 def bad_number(x):
     raise ValueError(x)  # NaN and Infinity are not real JSON
+
+
+@app.get("/")
+async def demo():
+    # a small page to try the API by hand
+    return FileResponse(os.path.join(os.path.dirname(os.path.abspath(__file__)), "index.html"))
 
 
 @app.get("/health")

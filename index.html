@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Night Watch demo</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 820px; margin: 24px auto; padding: 0 16px; background: #101418; color: #e8ecef; }
+  button, input, select { font: inherit; padding: 8px 12px; margin: 4px 4px 4px 0; border-radius: 6px; border: 1px solid #3a444d; background: #1b2228; color: inherit; }
+  button { cursor: pointer; }
+  button:disabled { opacity: .4; cursor: default; }
+  .card { border: 1px solid #2b333a; border-radius: 10px; padding: 12px 16px; margin: 12px 0; }
+  .APPROVE { color: #55d187; } .HOLD { color: #f2c14e; } .DECLINE { color: #ff6b6b; } .ACK { color: #8a97a3; }
+  #log div { border-bottom: 1px solid #2b333a; padding: 8px 0; }
+  small { color: #8a97a3; }
+  li { margin-bottom: 4px; }
+</style>
+</head>
+<body>
+<h1>Night Watch</h1>
+<p>A bank fraud rule engine. The rules are plain English; code makes every decision.</p>
+
+<div class="card">
+  <b>Tonight's rules</b>
+  <ul id="rules"></ul>
+  <button id="start">Start a new night</button>
+  <span>Balance: <b id="balance">-</b> Taka</span>
+</div>
+
+<div class="card" id="actions">
+  <button data-do="fail">Failed login</button>
+  <button data-do="sim">SIM swap</button>
+  <button data-do="salary">Salary 30000</button>
+  <br>
+  <label>Amount <input id="amount" type="number" min="1" value="15000"></label>
+  <label>To <select id="payee"><option value="new">a new payee</option><option value="old">a known payee</option></select></label>
+  <button data-do="send">Send money</button>
+  <br>
+  <button data-do="FRAUD">Analyst: last hold is FRAUD</button>
+  <button data-do="LEGIT">Analyst: last hold is LEGIT</button>
+</div>
+
+<div id="log" class="card" aria-live="polite"></div>
+
+<script>
+const RULES = [
+  "If the customer's SIM was swapped 60 minutes ago or less, and it's a transfer to a payee they have never paid before, and the amount is 50000 Taka or more, decline it as an account takeover, freeze the account, and don't check any further rules.",
+  "If the customer has failed to log in 2 or more times in the 45 minutes before this event, and their SIM was swapped 60 minutes ago or less, hold it for the analysts as an account takeover, and keep checking the rest."
+];
+const CUSTOMER = { id: "C-1", segment: "SALARIED", age_band: "26-35", account_age_days: 900,
+                   last_active_days: 1, avg_monthly_out: 30000, home_geo: "Rajshahi" };
+let session = null, seq = 0, lastHold = null, busy = false;
+
+// every event is one minute after the one before it
+function time(n) {
+  return new Date(Date.UTC(2026, 11, 10, 22, 30) + n * 60000).toISOString().slice(0, 19) + "+06:00";
+}
+
+function addLine(title, answer) {
+  const row = document.createElement("div");
+  const head = document.createElement("b");
+  head.textContent = title + "  →  " + (answer.decision || answer.error);
+  head.className = answer.decision || "DECLINE";
+  row.append(head);
+  const details = [];
+  if (answer.reason_codes && answer.decision !== "ACK") details.push(answer.reason_codes.join(", "));
+  if (answer.actions && answer.actions.length) details.push("account frozen");
+  if (answer.explanation) details.push(answer.explanation);
+  if (details.length) {
+    const small = document.createElement("small");
+    small.textContent = " " + details.join(" | ");
+    row.append(document.createElement("br"), small);
+  }
+  document.getElementById("log").prepend(row);
+  if (answer.balance_after !== undefined) document.getElementById("balance").textContent = answer.balance_after;
+}
+
+async function send(title, type, fields) {
+  const n = seq + 1;
+  const body = { session_id: session, seq: n, type, ts: time(n), received_at: time(n), ...fields };
+  const reply = await fetch("/decide", { method: "POST", headers: { "content-type": "application/json" },
+                                         body: JSON.stringify(body) });
+  const answer = await reply.json();
+  if (reply.ok || reply.status === 422) seq = n;
+  addLine(title, answer);
+  return answer;
+}
+
+async function run(what) {
+  if (what === "start") {
+    session = "DEMO-" + Math.random().toString(36).slice(2, 10);
+    seq = 0; lastHold = null;
+    document.getElementById("log").textContent = "";
+    const answer = await send("Night starts", "SESSION_START", { config: {
+      night_start: time(0), night_end: time(300), hold_capacity_per_hour: 5, gap_timeout_ms: 1500,
+      accounts: [{ account_id: "A-1", customer_id: "C-1", balance: 80000 }],
+      rules: { version: "demo", default: { decision: "APPROVE", reason: "NONE" },
+               rules: RULES.map((text, i) => ({ id: "R" + (i + 1), priority: i + 1, enabled: true, text })) } } });
+    if (answer.decision) document.getElementById("balance").textContent = 80000;
+    else session = null;
+  } else if (what === "fail") {
+    await send("Failed login", "LOGIN", { customer: CUSTOMER, device_id: "D-9", geo: "Dhaka", success: false });
+  } else if (what === "sim") {
+    await send("SIM swap", "SIM_SWAP", { customer: CUSTOMER });
+  } else if (what === "salary") {
+    await send("Salary 30000", "SALARY_CREDIT", { customer: CUSTOMER, account_id: "A-1", amount: 30000, source: "Employer" });
+  } else if (what === "send") {
+    const amount = Number(document.getElementById("amount").value);
+    const isNew = document.getElementById("payee").value === "new";
+    const answer = await send("Send " + amount, "TRANSFER", { customer: CUSTOMER, account_id: "A-1", amount,
+      rail: "NPSB", device_id: "D-9", geo: "Dhaka",
+      counterparty: { account_id: isNew ? "X-" + (seq + 1) : "X-1", bank: "City Bank", name: "Payee",
+                      first_seen: isNew ? null : "2026-01-01" } });
+    if (answer.decision === "HOLD") lastHold = seq;
+  } else if (lastHold) {
+    await send("Analyst says " + what, "ANALYST_VERDICT", { ref_seq: lastHold, verdict: what });
+    lastHold = null;
+    // the verdict can return the money; the next money event shows the new balance
+  } else {
+    addLine("Analyst", { error: "There is no held payment yet" });
+  }
+}
+
+// one event at a time, so the sequence numbers stay in order
+async function click(what) {
+  if (busy) return;
+  busy = true;
+  buttons(true);
+  try { await run(what); }
+  catch (error) { addLine("Network problem", { error: String(error) }); }
+  busy = false;
+  buttons(false);
+}
+
+function buttons(waiting) {
+  document.getElementById("start").disabled = waiting;
+  document.querySelectorAll("#actions button").forEach(b => b.disabled = waiting || !session);
+}
+
+for (const text of RULES) {
+  const item = document.createElement("li");
+  item.textContent = text;
+  document.getElementById("rules").append(item);
+}
+document.getElementById("start").onclick = () => click("start");
+document.querySelectorAll("[data-do]").forEach(b => b.onclick = () => click(b.dataset.do));
+buttons(false);
+</script>
+</body>
+</html>

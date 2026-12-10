@@ -4,6 +4,8 @@ A bank fraud rule engine as an HTTP API. It receives the events of a "night", ke
 
 Live: `https://nightwatch.antonymstudios.com` (`GET /health`, `POST /decide`)
 
+Open the address in a browser for a small demo page.
+
 ## How it works
 
 ```

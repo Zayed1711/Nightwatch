@@ -85,11 +85,12 @@ def evaluate(rules, default, ev, session):
                 break
 
     if matched:
-        # ASSUMPTION: the documents do not say how to mix matches, we take the strictest
+        # strictest decision wins, and only the rules with that decision give reasons
+        # (organisers' clarification)
         decision = max((r["decision"] for r in matched), key=STRENGTH.get)
         reasons = []
         for r in matched:
-            if r["reason"] != "NONE" and r["reason"] not in reasons:
+            if r["decision"] == decision and r["reason"] != "NONE" and r["reason"] not in reasons:
                 reasons.append(r["reason"])
     else:
         decision = default["decision"]

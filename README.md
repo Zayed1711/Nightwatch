@@ -98,8 +98,8 @@ Python, FastAPI, Uvicorn, nginx, systemd, Ubuntu VPS.
 ## Open-source libraries
 FastAPI, Uvicorn (and their dependencies). `httpx` is used by the local test client.
 
-## Assumption
-The problem documents do not say how to combine several matching rules. We take the strictest decision (DECLINE > HOLD > APPROVE) and list the reasons in rule order.
+## Several matching rules
+As the organisers clarified: the strictest decision wins (DECLINE > HOLD > APPROVE), and `reason_codes` lists only the reasons of the matched rules with that decision, in rule order.
 
 ## Limits
 - State is lost if the process restarts.

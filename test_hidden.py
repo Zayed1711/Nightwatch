@@ -146,4 +146,14 @@ assert compiler.check("If the amount is more than 5, hold it and keep checking t
 assert not compiler.check("If the amount is 5 or more, hold it and keep checking the rest.", swapped)[1]
 made_up = {**swapped, "when": {"fact": "f.card_cnt_5m", "op": "gte", "value": 3}}
 assert compiler.check("If the card was used 3 or more times in the 10 minutes before, hold it.", made_up)[1]
+# reasons come only from the rules that carry the winning decision
+from rules import evaluate
+
+always = {"all": []}
+mixed = [{"id": i, "priority": n, "when": always, "decision": d, "reason": r, "freeze": False, "stop": False}
+         for n, (i, d, r) in enumerate([("a", "HOLD", "MULE_ACTIVITY"), ("b", "DECLINE", "NONE"),
+                                         ("c", "DECLINE", "ACCOUNT_TAKEOVER"), ("d", "APPROVE", "CARD_TESTING")])]
+default = {"decision": "APPROVE", "reason": "NONE"}
+assert evaluate(mixed, default, {}, None)[:3] == ("DECLINE", ["ACCOUNT_TAKEOVER"], ["a", "b", "c", "d"])
+assert evaluate(mixed[:2], default, {}, None)[1] == ["NONE"]
 print("hidden cases ok")

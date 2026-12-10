@@ -6,6 +6,26 @@ Live: `https://nightwatch.antonymstudios.com` (`GET /health`, `POST /decide`)
 
 Open the address in a browser for a small demo page.
 
+## For examiners: check it in one minute
+
+```
+python quick_check.py
+```
+
+It needs only Python (no installs) and runs against the live service: health, a plain English rule, a hold, out-of-order and repeated events, an analyst verdict, and bad input. Pass a base URL to test a local copy.
+
+By hand: open [`/health`](https://nightwatch.antonymstudios.com/health), or the [demo page](https://nightwatch.antonymstudios.com) and pick a story.
+
+| What is required | Where | Test |
+|---|---|---|
+| Endpoints, status and error codes | `main.py`, `validate.py` | `test_edge.py`, `test_hidden.py` |
+| Late, repeated and lost events | `sequencer.py` | `test_edge.py` |
+| Balances, holds, capacity, freezes, verdicts | `bank.py` | `test_hidden.py` |
+| 49 features and the built-in facts | `features.py` | `test_features.py` |
+| Rule evaluation | `rules.py` | `test_hidden.py` |
+| Plain English rules, also changed mid-night | `compiler.py`, `prompt.txt` | `test_translate.py`, `test_translate_features.py` |
+| Many nights at once | one async worker | `test_load.py` |
+
 ## How it works
 
 ```

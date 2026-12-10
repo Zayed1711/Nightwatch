@@ -137,6 +137,13 @@ asyncio.run(many())
 # undefined windows and different freeze wording must not break a rule
 text = "If the number of payments in the 45 minutes before is 3 or more, decline it and keep checking the rest, freezing the account."
 made = compiler.check(text, {"when": {"fact": "unknown.count", "op": "gte", "value": 3},
-                             "decision": "DECLINE", "reason": "NONE", "freeze": True, "stop": False})
+                             "decision": "DECLINE", "reason": "NONE", "freeze": True, "stop": False})[0]
 assert made["freeze"] is True
+# a swapped comparison is noticed
+swapped = {"when": {"fact": "event.amount", "op": "gte", "value": 5}, "decision": "HOLD", "reason": "NONE",
+           "stop": False}
+assert compiler.check("If the amount is more than 5, hold it and keep checking the rest.", swapped)[1]
+assert not compiler.check("If the amount is 5 or more, hold it and keep checking the rest.", swapped)[1]
+made_up = {**swapped, "when": {"fact": "f.card_cnt_5m", "op": "gte", "value": 3}}
+assert compiler.check("If the card was used 3 or more times in the 10 minutes before, hold it.", made_up)[1]
 print("hidden cases ok")

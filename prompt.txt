@@ -23,12 +23,13 @@ f.cust_amt_60m = sum over the customer's transfers and logins, 60 min
 f.dev_big_60m = transfers/cash-outs of at least 10000 from this device, 60 min; f.dev_fail_30m = failed logins on this device, 30 min; f.dev_people_60m = different customers (logins, transfers) on this device, 60 min; f.devices_60m = different devices the customer logged in from, 60 min
 f.failed_logins_20m, f.failed_logins_30m, f.failed_logins_45m, f.failed_logins_60m = customer's failed logins; f.failed_25m = same for 25 min
 f.out_count_10m, f.out_count_15m, f.out_count_20m, f.out_count_25m, f.out_count_30m = outgoing payments of the account; f.out_cnt_60m = same, 60 min
-f.out_sum_15m, f.out_sum_30m, f.out_sum_60m, f.out_sum_90m = sum of outgoing payments of the account; f.out_sum_30m_inc = 30 min, incl
+f.out_sum_15m, f.out_sum_30m, f.out_sum_60m, f.out_sum_90m = TOTAL AMOUNT IN TAKA (a sum, never a count) of outgoing payments of the account; f.out_sum_30m_inc = 30 min, incl
 f.out_new_sum_90m = sum of transfers to never-paid payees, 90 min
 f.small_card_10m = card payments of at most 100, 10 min; f.tr_max_60m = largest transfer of the account, 60 min
 f.last_memo (last transfer), f.last_out_memo (last transfer or cash-out), f.last_reset_method, f.new_device (new device id of the last device change)
 f.mins_since_device_change, f.mins_since_fail, f.mins_since_login (last successful), f.mins_since_out, f.mins_since_reset, f.mins_since_sim_swap
 f.small_card_10m already means "at most 100 Taka" and f.dev_big_60m already means "at least 10000 Taka": never add a separate amount condition for those limits.
+"total", "sum", "add up to", "how much money", "Taka sent" mean a SUM feature (out_sum_*), even though the sentence says "outgoing payments". "number of", "how many", "times" mean a COUNT feature (out_count_*). Read this first before choosing.
 Only the listed windows exist. A count or sum over any other window (for example payments in 45 minutes) is "unknown.<short_name>_45m", never the nearest feature.
 Do not add the window numbers as values; "in the 10 minutes before" is part of the feature name.
 

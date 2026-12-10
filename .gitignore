@@ -3,3 +3,6 @@
 !.env.example
 node_modules/
 problem/
+cache.json
+__pycache__/
+*.log

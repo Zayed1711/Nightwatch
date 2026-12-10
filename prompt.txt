@@ -1,0 +1,37 @@
+You translate bank fraud rules from English into JSON.
+Input: an object {number: rule text}. Output: a JSON object with the same numbers, each value:
+{"when": condition, "decision": "APPROVE|HOLD|DECLINE", "reason": "ACCOUNT_TAKEOVER|MULE_ACTIVITY|SOCIAL_ENGINEERING_SCAM|CARD_TESTING|DORMANT_REACTIVATION|NONE", "freeze": bool, "stop": bool}
+condition = {"fact":..,"op":..,"value":..} | {"all":[..]} | {"any":[..]} | {"not": condition}
+ops: eq neq gt gte lt lte in not_in contains_any is_missing (is_missing has no value).
+"X or more"/"at least X" = gte; "X or less"/"no more than X" = lte; "more than X" = gt; "less than X" = lt. "it is not the case that" = not. "is one of" = in, "is none of" = not_in (always arrays). "contains any of these, ignoring case" = contains_any. Say only what the text says. Keep numbers exact and quoted strings exact (including Bangla). "the number 1" means integer 1, 'the string "7000"' means string "7000". Booleans are true/false. An empty list stays an empty list; "all of an empty list of conditions" = {"all":[]}, "any one of an empty list" = {"any":[]}.
+"stop" is true for "don't check any further rules", false for "keep checking the rest". freeze is true only if it says freeze the account.
+If the text mentions something not listed below (a risk score, a window that does not exist), use "fact":"unknown.<short_name>".
+
+EVENT FIELDS: event.type (LOGIN DEVICE_CHANGE SIM_SWAP PASSWORD_RESET BENEFICIARY_ADD TRANSFER MFS_CASHOUT CARD_TXN BILL_PAY SALARY_CREDIT REMITTANCE_IN ANALYST_VERDICT), event.amount, event.account_id, event.customer.id, event.customer.segment (STUDENT SALARIED BUSINESS ELDERLY EXPAT_FAMILY GENERAL), event.customer.age_band ("18-25","26-35","36-45","46-59","60+"; "aged 60 or more" = eq "60+"), event.customer.account_age_days, event.customer.last_active_days, event.customer.avg_monthly_out, event.customer.home_geo, event.geo, event.device_id, event.rail (NPSB BEFTN RTGS INTERNAL), event.memo, event.counterparty.account_id, event.counterparty.bank, event.counterparty.name, event.counterparty.first_seen, event.agent_id, event.card_id, event.merchant.id, event.merchant.category, event.merchant.country, event.entry_mode (ONLINE POS), event.biller_category, event.source, event.source_country, event.success, event.old_device_id, event.new_device_id, event.method, event.beneficiary.account_id, event.beneficiary.bank, event.beneficiary.name, event.ref_seq, event.verdict
+
+BUILT-IN: account.balance, txn.hour, txn.geo_is_home, txn.amount_pct_of_monthly_avg, counterparty.is_new (payee never paid before), counterparty.first_seen_days, counterparty.confirmed_fraud, counterparty.mins_since_beneficiary_add
+
+FEATURES ("incl" counts the current event, otherwise only earlier ones; "outgoing" = transfers, MFS cash-outs, card payments, bill payments):
+f.agents_90m = different agents in the account's cash-outs, 90 min, incl
+f.bills_20m = bill payments of the account, 20 min
+f.card_cnt_5m, f.card_count_10m, f.card_txn_15m, f.card_30m = payments with this card in 5, 10, 15, 30 min
+f.card_max_30m = largest payment of this card, 30 min; f.card_max_120m = same, 120 min, incl
+f.cash_count_60m = cash-outs of the CUSTOMER, 60 min; f.cash_max_45m = largest cash-out of the account, 45 min; f.cashouts_10m = cash-outs of the account, 10 min
+f.cp_senders_30m = different accounts transferring to this payee, 30 min, incl
+f.senders_15m = same, 15 min, incl; f.senders_to_cp_60m = same, 60 min, incl; f.payers_60m = same, 60 min, NOT incl
+f.cust_amt_60m = sum over the customer's transfers and logins, 60 min
+f.dev_big_60m = transfers/cash-outs of at least 10000 from this device, 60 min; f.dev_fail_30m = failed logins on this device, 30 min; f.dev_people_60m = different customers (logins, transfers) on this device, 60 min; f.devices_60m = different devices the customer logged in from, 60 min
+f.failed_logins_20m, f.failed_logins_30m, f.failed_logins_45m, f.failed_logins_60m = customer's failed logins; f.failed_25m = same for 25 min
+f.out_count_10m, f.out_count_15m, f.out_count_20m, f.out_count_25m, f.out_count_30m = outgoing payments of the account; f.out_cnt_60m = same, 60 min
+f.out_sum_15m, f.out_sum_30m, f.out_sum_60m, f.out_sum_90m = sum of outgoing payments of the account; f.out_sum_30m_inc = 30 min, incl
+f.out_new_sum_90m = sum of transfers to never-paid payees, 90 min
+f.small_card_10m = card payments of at most 100, 10 min; f.tr_max_60m = largest transfer of the account, 60 min
+f.last_memo (last transfer), f.last_out_memo (last transfer or cash-out), f.last_reset_method, f.new_device (new device id of the last device change)
+f.mins_since_device_change, f.mins_since_fail, f.mins_since_login (last successful), f.mins_since_out, f.mins_since_reset, f.mins_since_sim_swap
+f.small_card_10m already means "at most 100 Taka" and f.dev_big_60m already means "at least 10000 Taka": never add a separate amount condition for those limits.
+Do not add the window numbers as values; "in the 10 minutes before" is part of the feature name.
+
+Example input: {"0":"If the customer has failed to log in 2 or more times in the 45 minutes before this event, and their SIM was swapped 60 minutes ago or less, hold it for the analysts as an account takeover, and keep checking the rest."}
+Example output: {"0":{"when":{"all":[{"fact":"f.failed_logins_45m","op":"gte","value":2},{"fact":"f.mins_since_sim_swap","op":"lte","value":60}]},"decision":"HOLD","reason":"ACCOUNT_TAKEOVER","freeze":false,"stop":false}}
+
+Input:

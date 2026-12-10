@@ -44,6 +44,7 @@
   <textarea id="own" rows="3" aria-label="Your own rules, one per line">If the amount is 1000 Taka or more, decline it with no fraud reason and keep checking the rest.</textarea>
   <label>Send <input id="ownAmount" type="number" min="1" value="5000"> Taka</label>
   <button data-story="own">Test my rule</button>
+  <div><small>Press again to send one more payment in the same night. Use exact numbers and minutes, and say "approve it", "hold it" or "decline it".</small></div>
 </div>
 
 <details class="card">
@@ -86,7 +87,7 @@ function ruleset(box = "rules") {
   return { version: "demo", default: { decision: "APPROVE", reason: "NONE" },
            rules: lines.map((text, i) => ({ id: "R" + (i + 1), priority: i + 1, enabled: true, text })) };
 }
-let session = null, seq = 0, lastHold = null, busy = false;
+let session = null, seq = 0, lastHold = null, busy = false, ownText = null;
 
 // every event is one minute after the one before it
 function time(n) {
@@ -140,6 +141,7 @@ async function send(title, type, fields) {
 const get = id => document.getElementById(id);
 
 async function startNight(box = "rules") {
+  ownText = null;
   session = "DEMO-" + Math.random().toString(36).slice(2, 10);
   seq = 0; lastHold = null;
   get("log").textContent = "";
@@ -218,9 +220,14 @@ async function run(what) {
   if (what === "start") await startNight();
   else if (STORIES[what] || what === "own") {
     get("title").textContent = what === "own" ? "Your rule" : "Story: " + document.querySelector("[data-story=" + what + "]").textContent;
-    if (!await startNight(what === "own" ? "own" : "rules")) return;
-    if (what === "own") await transfer(Number(get("ownAmount").value), null);
-    else await STORIES[what]();
+    if (what !== "own") { if (await startNight()) await STORIES[what](); return; }
+    const text = get("own").value;
+    if (!/\b(approve|hold|decline) it\b/i.test(text)) return show("Please say \"approve it\", \"hold it\" or \"decline it\" in your rule", "", "HOLD");
+    if (ownText !== text) { // a changed rule starts a new night, the same rule keeps the history
+      if (!await startNight("own")) return;
+      ownText = text;
+    }
+    await transfer(Number(get("ownAmount").value), null);
   }
   else if (what === "FRAUD" || what === "LEGIT") await verdict(what);
   else await ACTIONS[what]();

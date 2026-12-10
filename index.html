@@ -13,54 +13,62 @@
   .APPROVE { color: #55d187; } .HOLD { color: #f2c14e; } .DECLINE { color: #ff6b6b; } .ACK { color: #8a97a3; }
   #log div { border-bottom: 1px solid #2b333a; padding: 8px 0; }
   small { color: #8a97a3; }
-  textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 8px; border-radius: 6px; border: 1px solid #3a444d; background: #1b2228; color: inherit; }
+  textarea { margin: 4px 0; width: 100%; box-sizing: border-box; font: inherit; padding: 8px; border-radius: 6px; border: 1px solid #3a444d; background: #1b2228; color: inherit; }
+  h2 { font-size: 1.05rem; margin: 4px 0 8px; }
+  #stories button { padding: 14px 16px; }
+  #log { padding-left: 24px; } #log li { padding: 6px 0; border-bottom: 1px solid #2b333a; }
+  summary { cursor: pointer; font-weight: bold; }
 </style>
 </head>
 <body>
-<h1>Night Watch</h1>
-<p>A bank fraud rule engine. The rules are plain English; code makes every decision.</p>
+<h1>Night Watch: the bank's fraud guard</h1>
+<p>The rules are plain English. AI only reads them; code makes every decision.</p>
 
-<div class="card">
-  <b>Tonight's rules</b>
-  <p><small>One rule per line, in plain English. Say approve it, hold it or decline it, and end with "keep checking the rest" or "don't check any further rules".</small></p>
-  <textarea id="rules" rows="12" aria-label="Rules, one per line"></textarea>
-  <button id="start">1. Load these rules</button>
-  <button data-do="update">Apply my changes</button>
-  <span>Balance: <b id="balance">-</b> Taka</span>
+<div class="card" id="stories">
+  <h2>Pick a story</h2>
+  <button data-story="takeover">Stolen account</button>
+  <button data-story="scam">Phone scam</button>
+  <button data-story="card">Stolen card</button>
+  <button data-story="mule">Money mule</button>
+  <button data-story="dormant">Sleeping account</button>
 </div>
 
 <div class="card">
-  <b>Watch a fraud story</b> <small>(each one starts fresh)</small><br>
-  <button data-story="takeover">Stolen account (SIM swap)</button>
-  <button data-story="scam">Phone scam on an elderly person</button>
-  <button data-story="card">Stolen card testing</button>
-  <button data-story="mule">Money mule account</button>
-  <button data-story="dormant">Sleeping account wakes up</button>
+  <h2 id="title">What happened</h2>
+  <div>Balance: <b id="balance">-</b> Taka</div>
+  <ol id="log" aria-live="polite"></ol>
 </div>
 
-<div class="card" id="actions">
-  <b>Or do it yourself</b> <small>(load the rules first)</small><br>
-  <button data-do="fail">Failed login</button>
-  <button data-do="sim">SIM swap</button>
-  <button data-do="password">Password reset</button>
-  <button data-do="device">New phone</button>
-  <button data-do="payeeAdd">Add a payee</button>
-  <br>
-  <button data-do="salary">Salary arrives</button>
-  <button data-do="remit">Money from abroad</button>
-  <button data-do="card">Card payment</button>
-  <button data-do="cashout">Cash out</button>
-  <button data-do="bill">Pay a bill</button>
-  <br>
-  <label>Amount <input id="amount" type="number" min="1" value="15000"></label>
-  <label>To <select id="payee"><option value="new">a new payee</option><option value="old">a known payee</option></select></label>
-  <button data-do="send">Send money</button>
-  <br>
-  <button data-do="FRAUD">Bank officer: it was fraud</button>
-  <button data-do="LEGIT">Bank officer: it was genuine</button>
+<div class="card">
+  <h2>Write your own rule</h2>
+  <textarea id="own" rows="3" aria-label="Your own rules, one per line">If the amount is 1000 Taka or more, decline it with no fraud reason and keep checking the rest.</textarea>
+  <label>Send <input id="ownAmount" type="number" min="1" value="5000"> Taka</label>
+  <button data-story="own">Test my rule</button>
 </div>
 
-<div id="log" class="card" aria-live="polite"></div>
+<details class="card">
+  <summary>More: the story rules and every event</summary>
+  <textarea id="rules" rows="12" aria-label="Rules used by the stories, one per line"></textarea>
+  <button id="start">Start a night with these rules</button>
+  <div id="actions">
+    <button data-do="update">Apply my changes</button><br>
+    <button data-do="fail">Wrong password</button>
+    <button data-do="sim">SIM swap</button>
+    <button data-do="password">Password reset</button>
+    <button data-do="device">New phone</button>
+    <button data-do="payeeAdd">Add a payee</button><br>
+    <button data-do="salary">Salary arrives</button>
+    <button data-do="remit">Money from abroad</button>
+    <button data-do="card">Card payment</button>
+    <button data-do="cashout">Cash out</button>
+    <button data-do="bill">Pay a bill</button><br>
+    <label>Amount <input id="amount" type="number" min="1" value="15000"></label>
+    <label>To <select id="payee"><option value="new">a new payee</option><option value="old">a known payee</option></select></label>
+    <button data-do="send">Send money</button><br>
+    <button data-do="FRAUD">Bank officer: it was fraud</button>
+    <button data-do="LEGIT">Bank officer: it was genuine</button>
+  </div>
+</details>
 
 <script>
 const RULES = [
@@ -73,12 +81,12 @@ const RULES = [
 ];
 const CUSTOMER = { id: "C-1", segment: "SALARIED", age_band: "26-35", account_age_days: 900,
                    last_active_days: 1, avg_monthly_out: 30000, home_geo: "Rajshahi" };
-function ruleset() {
-  const lines = document.getElementById("rules").value.split("\n").map(x => x.trim()).filter(x => x);
+function ruleset(box = "rules") {
+  const lines = document.getElementById(box).value.split("\n").map(x => x.trim()).filter(x => x);
   return { version: "demo", default: { decision: "APPROVE", reason: "NONE" },
            rules: lines.map((text, i) => ({ id: "R" + (i + 1), priority: i + 1, enabled: true, text })) };
 }
-let session = null, seq = 0, lastHold = null, busy = false, applied = [];
+let session = null, seq = 0, lastHold = null, busy = false;
 
 // every event is one minute after the one before it
 function time(n) {
@@ -93,7 +101,7 @@ const WHY = { ACCOUNT_TAKEOVER: "someone else may be using the account", MULE_AC
 const ERRORS = { COMPILATION_FAILED: "The rules could not be understood. Try again or reword them." };
 
 function show(title, text, colour, why) {
-  const row = document.createElement("div");
+  const row = document.createElement("li");
   const head = document.createElement("b");
   head.textContent = title + (text ? "  →  " + text : "");
   head.className = colour;
@@ -103,15 +111,16 @@ function show(title, text, colour, why) {
     small.textContent = line;
     row.append(document.createElement("br"), small);
   }
-  document.getElementById("log").prepend(row);
+  document.getElementById("log").append(row);
 }
 
 function addLine(title, answer, account) {
   if (answer.error) return show(title, "⚠️ " + (ERRORS[answer.error] || answer.error), "DECLINE");
   const why = [];
   const reasons = (answer.reason_codes || []).filter(code => WHY[code]).map(code => WHY[code]);
-  if (reasons.length) why.push("Why: " + reasons.join("; "));
-  for (const id of answer.matched_rules || []) why.push("Rule " + id.slice(1) + ": " + applied[id.slice(1) - 1]);
+  const rules = (answer.matched_rules || []).map(id => id.slice(1)).join(", ");
+  if (reasons.length) why.push("Why: " + reasons[0]);
+  else if (rules) why.push("Why: it matched rule " + rules);
   if (answer.actions && answer.actions.length) why.push("🔒 The account is now frozen.");
   show(title, RESULT[answer.decision], answer.decision, why);
   if (answer.balance_after !== undefined && account === "A-1") document.getElementById("balance").textContent = answer.balance_after;
@@ -124,15 +133,13 @@ async function send(title, type, fields) {
                                          body: JSON.stringify(body) });
   const answer = await reply.json();
   if (reply.ok || reply.status === 422) seq = n;
-  if (reply.ok && body.rules) applied = body.rules.rules.map(r => r.text);
-  if (reply.ok && body.config) applied = body.config.rules.rules.map(r => r.text);
-  addLine(title, answer, fields.account_id);
+  if (!(reply.ok && type === "SESSION_START")) addLine(title, answer, fields.account_id);
   return answer;
 }
 
 const get = id => document.getElementById(id);
 
-async function startNight() {
+async function startNight(box = "rules") {
   session = "DEMO-" + Math.random().toString(36).slice(2, 10);
   seq = 0; lastHold = null;
   get("log").textContent = "";
@@ -140,7 +147,7 @@ async function startNight() {
   for (const n of [2, 3, 4]) accounts.push({ account_id: "A-" + n, customer_id: "C-" + n, balance: 10000 });
   const answer = await send("Rules loaded, the night starts", "SESSION_START", { config: {
     night_start: time(0), night_end: time(300), hold_capacity_per_hour: 5, gap_timeout_ms: 1500,
-    accounts, rules: ruleset() } });
+    accounts, rules: ruleset(box) } });
   if (answer.decision) get("balance").textContent = 80000;
   else session = null;
   return session !== null;
@@ -148,7 +155,7 @@ async function startNight() {
 
 async function transfer(amount, payee, customer = CUSTOMER, account = "A-1", note) {
   const isNew = payee === null;
-  const answer = await send(note || "Send " + amount + " Taka", "TRANSFER", { customer, account_id: account, amount,
+  const answer = await send(note || "Sends " + amount + " Taka" + (isNew ? " to a stranger" : ""), "TRANSFER", { customer, account_id: account, amount,
     rail: "NPSB", device_id: "D-9", geo: "Dhaka",
     counterparty: { account_id: isNew ? "X-" + (seq + 1) : payee, bank: "City Bank", name: "Payee",
                     first_seen: isNew ? null : "2026-01-01" } });
@@ -209,7 +216,12 @@ const STORIES = {
 
 async function run(what) {
   if (what === "start") await startNight();
-  else if (STORIES[what]) { if (await startNight()) await STORIES[what](); }
+  else if (STORIES[what] || what === "own") {
+    get("title").textContent = what === "own" ? "Your rule" : "Story: " + document.querySelector("[data-story=" + what + "]").textContent;
+    if (!await startNight(what === "own" ? "own" : "rules")) return;
+    if (what === "own") await transfer(Number(get("ownAmount").value), null);
+    else await STORIES[what]();
+  }
   else if (what === "FRAUD" || what === "LEGIT") await verdict(what);
   else await ACTIONS[what]();
 }

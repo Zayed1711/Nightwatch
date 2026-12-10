@@ -7,6 +7,8 @@ import re
 import time
 import urllib.request
 
+import backup_parser
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 CACHE_FILE = os.environ.get("CACHE_FILE", os.path.join(HERE, "cache.json"))
 BUDGET = 6.5  # seconds, the grader allows 8
@@ -16,6 +18,7 @@ try:
         cache = json.load(f)
 except (OSError, ValueError):
     cache = {}
+backup = {}  # parser answers, not saved so Gemini gets another chance later
 
 with open(os.path.join(HERE, "prompt.txt"), encoding="utf-8") as f:
     PROMPT = f.read()
@@ -126,6 +129,14 @@ async def translate(texts):
                 del todo[number]
             except Exception as error:
                 logging.warning("%s gave a bad rule: %r for %s", model, error, text)
+    for text in todo.values():
+        try:
+            when = backup_parser.parse(text)
+            if when:
+                backup[text] = check(text, {"when": when})
+                logging.warning("used the backup parser for %s", text)
+        except Exception as error:
+            logging.warning("backup parser failed: %r", error)
     try:
         with open(CACHE_FILE, "w", encoding="utf-8") as f:
             json.dump(cache, f, ensure_ascii=False)
@@ -140,7 +151,7 @@ async def compile_rules(ruleset):
         new = list({r["text"] for r in enabled if r["text"] not in cache})
         if new:
             await translate(new)
-        return [{**cache[r["text"]], "id": r["id"], "priority": r["priority"]} for r in enabled]
+        return [{**(cache.get(r["text"]) or backup[r["text"]]), "id": r["id"], "priority": r["priority"]} for r in enabled]
     except Exception:
         logging.exception("could not compile")
         return None

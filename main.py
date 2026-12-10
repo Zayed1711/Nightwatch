@@ -10,7 +10,7 @@ from sequencer import Night
 
 # load the API key from .env when running on a laptop
 ENV = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env")
-if os.path.exists(ENV):
+if os.access(ENV, os.R_OK):  # on the server systemd gives us the key
     with open(ENV, encoding="utf-8-sig") as f:
         for line in f:
             if "=" in line and not line.startswith("#"):

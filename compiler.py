@@ -8,6 +8,7 @@ import time
 import urllib.request
 
 import backup_parser
+from features import FEATURES, LAST, SINCE
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CACHE_FILE = os.environ.get("CACHE_FILE", os.path.join(HERE, "cache.json"))
@@ -36,7 +37,7 @@ QUOTED = re.compile(r'["“]([^"“”]*)["”]')
 
 
 def models():
-    names = os.environ.get("GEMINI_MODELS", "gemini-3.5-flash-lite,gemini-3.1-flash-lite")
+    names = os.environ.get("GEMINI_MODELS", "gemini-3.5-flash-lite,gemini-flash-lite-latest,gemini-3.6-flash,gemini-3-flash-preview,gemini-3.1-flash-lite")
     return names.split(",")
 
 
@@ -73,12 +74,23 @@ def leaves(cond, depth=0):
     return [cond]
 
 
+FACTS = {"f." + name for name in [*FEATURES, *LAST, *SINCE]}
+FACTS |= {"account.balance", "txn.hour", "txn.geo_is_home", "txn.amount_pct_of_monthly_avg", "counterparty.is_new",
+          "counterparty.first_seen_days", "counterparty.confirmed_fraud", "counterparty.mins_since_beneficiary_add"}
+FACTS |= set(re.findall(r"event\.[a-z_]+(?:\.[a-z_]+)?", PROMPT))
+
+
 def check(text, rule):
     rule = {**rule, **outcome(text)}
     assert rule["decision"] in ("APPROVE", "HOLD", "DECLINE"), "bad decision"
     assert rule["reason"] in REASONS.values(), "bad reason"
     assert isinstance(rule["stop"], bool), "bad stop"
     rule["freeze"] = rule.get("freeze") is True
+    for leaf in leaves(rule["when"]):
+        if "event." + leaf["fact"] in FACTS:
+            leaf["fact"] = "event." + leaf["fact"]
+        # a misspelled name would silently never match, so ask again instead
+        assert leaf["fact"] in FACTS or leaf["fact"].startswith("unknown."), "unknown fact " + leaf["fact"]
     used = json.dumps(leaves(rule["when"]), ensure_ascii=False)
     # every number and quoted word in the sentence must show up in the JSON
     known = set(re.findall(r"\d+", used))
@@ -110,26 +122,37 @@ def ask(model, texts, timeout):
 
 
 async def translate(texts):
-    # tries one model after another until all rules pass or time runs out
+    # asks one model, and starts the next one if there is no good answer after 2 seconds
     start = time.monotonic()
     todo = {str(i): t for i, t in enumerate(texts)}
-    for model in models() * 2:
+    names = models() * 2
+    running = {}  # task -> model name
+    while todo:
         left = BUDGET - (time.monotonic() - start)
-        if not todo or left < 1:
+        if left < 0.5:
             break
-        left = min(left, 3.5)  # one slow call must not use up all the time
-        try:
-            result = await asyncio.wait_for(asyncio.to_thread(ask, model, todo, left), left)
-        except Exception as error:
-            logging.warning("%s failed: %r", model, error)
-            await asyncio.sleep(0.2)
-            continue
-        for number, text in list(todo.items()):
+        if names:
+            model = names.pop(0)
+            running[asyncio.create_task(asyncio.to_thread(ask, model, dict(todo), left))] = model
+        if not running:
+            break
+        done, _ = await asyncio.wait(running, timeout=min(2, left), return_when=asyncio.FIRST_COMPLETED)
+        for task in done:
+            model = running.pop(task)
             try:
-                cache[text] = check(text, result[number])
-                del todo[number]
+                result = task.result()
             except Exception as error:
-                logging.warning("%s gave a bad rule: %r for %s", model, error, text)
+                logging.warning("%s failed: %r", model, error)
+                await asyncio.sleep(0.2)
+                continue
+            for number, text in list(todo.items()):
+                try:
+                    cache[text] = check(text, result[number])
+                    del todo[number]
+                except Exception as error:
+                    logging.warning("%s gave a bad rule: %r for %s", model, error, text)
+    for task in running:
+        task.cancel()
     for text in todo.values():
         try:
             when = backup_parser.parse(text)

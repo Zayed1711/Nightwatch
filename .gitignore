@@ -6,3 +6,4 @@ problem/
 cache.json
 __pycache__/
 *.log
+translate_cache.json

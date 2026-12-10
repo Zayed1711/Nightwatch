@@ -8,6 +8,8 @@ Open the address in a browser for a small demo page.
 
 ## For examiners: check it in one minute
 
+A detailed Bangla + English guide is in [EVALUATOR_GUIDE.md](EVALUATOR_GUIDE.md).
+
 ```
 python quick_check.py
 ```

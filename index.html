@@ -18,6 +18,12 @@
   #stories button { padding: 14px 16px; }
   #log { padding-left: 24px; } #log li { padding: 6px 0; border-bottom: 1px solid #2b333a; }
   summary { cursor: pointer; font-weight: bold; }
+  button.on { outline: 3px solid #f2c14e; background: #4a3f1a; }
+  button[data-n]::after { content: " \00d7" attr(data-n); font-weight: bold; color: #f2c14e; }
+  #used li { color: #8a97a3; padding: 4px 6px; }
+  #used li[data-n] { color: #e8ecef; }
+  #used li[data-n]::after { content: " (used " attr(data-n) "\00d7)"; color: #f2c14e; }
+  #used li.hit { background: #4a3f1a; border-left: 4px solid #f2c14e; }
 </style>
 </head>
 <body>
@@ -37,6 +43,8 @@
   <h2 id="title">What happened</h2>
   <div>Balance: <b id="balance">-</b> Taka</div>
   <ol id="log" aria-live="polite"></ol>
+  <div><small>Rules in use (the one just applied is highlighted)</small></div>
+  <ol id="used"></ol>
 </div>
 
 <div class="card">
@@ -127,6 +135,26 @@ function addLine(title, answer, account) {
   if (answer.balance_after !== undefined && account === "A-1") document.getElementById("balance").textContent = answer.balance_after;
 }
 
+function showRules(rules) {
+  get("used").textContent = "";
+  for (const rule of rules) {
+    const item = document.createElement("li");
+    item.id = "rule-" + rule.id;
+    item.textContent = rule.text;
+    get("used").append(item);
+  }
+}
+
+function markRules(ids) {
+  document.querySelectorAll("#used li").forEach(item => item.classList.remove("hit"));
+  for (const id of ids) {
+    const item = get("rule-" + id);
+    if (!item) continue;
+    item.classList.add("hit");
+    item.dataset.n = Number(item.dataset.n || 0) + 1;
+  }
+}
+
 async function send(title, type, fields) {
   const n = seq + 1;
   const body = { session_id: session, seq: n, type, ts: time(n), received_at: time(n), ...fields };
@@ -134,6 +162,9 @@ async function send(title, type, fields) {
                                          body: JSON.stringify(body) });
   const answer = await reply.json();
   if (reply.ok || reply.status === 422) seq = n;
+  const loaded = body.config ? body.config.rules : body.rules;
+  if (reply.ok && loaded) showRules(loaded.rules);
+  if (reply.ok && !loaded) markRules(answer.matched_rules || []);
   if (!(reply.ok && type === "SESSION_START")) addLine(title, answer, fields.account_id);
   return answer;
 }
@@ -142,6 +173,7 @@ const get = id => document.getElementById(id);
 
 async function startNight(box = "rules") {
   ownText = null;
+  document.querySelectorAll("button[data-n]").forEach(b => delete b.dataset.n);
   session = "DEMO-" + Math.random().toString(36).slice(2, 10);
   seq = 0; lastHold = null;
   get("log").textContent = "";
@@ -236,10 +268,15 @@ async function run(what) {
 // one event at a time, so the sequence numbers stay in order
 async function click(what) {
   if (busy) return;
+  const button = document.querySelector(`[data-do="${what}"], [data-story="${what}"]`) || get(what);
+  document.querySelectorAll("button.on").forEach(b => b.classList.remove("on"));
+  button.classList.add("on");
   busy = true;
   buttons(true);
   try { await run(what); }
   catch (error) { show("Network problem", String(error), "DECLINE"); }
+  // stories start fresh every time, so only single events are counted
+  if (what !== "start" && !STORIES[what]) button.dataset.n = Number(button.dataset.n || 0) + 1;
   busy = false;
   buttons(false);
 }

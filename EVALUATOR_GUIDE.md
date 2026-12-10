@@ -115,6 +115,6 @@ Translation test গুলো (`test_translate.py accuracy`, `test_translate_fea
 
 ব্যাংকের নিজের server এ একটা ছোট local language model চালাতে চাই, যেন rule ও বাইরে না যায়। Code এর check গুলো একই থাকবে।
 
-ধন্যবাদ আমাদের কাজটা দেখার জন্য! 🙏
+ধন্যবাদ আমাদের কাজটা দেখার জন্য! 
 
 *Team AntOnyms. AI tools ব্যবহার করা হয়েছে: Claude Code (code লেখা ও test) এবং Google Gemini (rule translation)। বিস্তারিত `README.md` তে।*

@@ -13,7 +13,7 @@
   .APPROVE { color: #55d187; } .HOLD { color: #f2c14e; } .DECLINE { color: #ff6b6b; } .ACK { color: #8a97a3; }
   #log div { border-bottom: 1px solid #2b333a; padding: 8px 0; }
   small { color: #8a97a3; }
-  li { margin-bottom: 4px; }
+  textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 8px; border-radius: 6px; border: 1px solid #3a444d; background: #1b2228; color: inherit; }
 </style>
 </head>
 <body>
@@ -22,8 +22,10 @@
 
 <div class="card">
   <b>Tonight's rules</b>
-  <ul id="rules"></ul>
+  <p><small>One rule per line, in plain English. Say approve it, hold it or decline it, and end with "keep checking the rest" or "don't check any further rules".</small></p>
+  <textarea id="rules" rows="7" aria-label="Rules, one per line"></textarea>
   <button id="start">Start a new night</button>
+  <button data-do="update">Send new rules</button>
   <span>Balance: <b id="balance">-</b> Taka</span>
 </div>
 
@@ -49,6 +51,11 @@ const RULES = [
 ];
 const CUSTOMER = { id: "C-1", segment: "SALARIED", age_band: "26-35", account_age_days: 900,
                    last_active_days: 1, avg_monthly_out: 30000, home_geo: "Rajshahi" };
+function ruleset() {
+  const lines = document.getElementById("rules").value.split("\n").map(x => x.trim()).filter(x => x);
+  return { version: "demo", default: { decision: "APPROVE", reason: "NONE" },
+           rules: lines.map((text, i) => ({ id: "R" + (i + 1), priority: i + 1, enabled: true, text })) };
+}
 let session = null, seq = 0, lastHold = null, busy = false;
 
 // every event is one minute after the one before it
@@ -94,10 +101,12 @@ async function run(what) {
     const answer = await send("Night starts", "SESSION_START", { config: {
       night_start: time(0), night_end: time(300), hold_capacity_per_hour: 5, gap_timeout_ms: 1500,
       accounts: [{ account_id: "A-1", customer_id: "C-1", balance: 80000 }],
-      rules: { version: "demo", default: { decision: "APPROVE", reason: "NONE" },
-               rules: RULES.map((text, i) => ({ id: "R" + (i + 1), priority: i + 1, enabled: true, text })) } } });
+      rules: ruleset() } });
     if (answer.decision) document.getElementById("balance").textContent = 80000;
     else session = null;
+  } else if (what === "update") {
+    const answer = await send("New rules", "RULES_UPDATE", { rules: ruleset() });
+    if (answer.error) addLine("The rules could not be read, the old ones stay", answer);
   } else if (what === "fail") {
     await send("Failed login", "LOGIN", { customer: CUSTOMER, device_id: "D-9", geo: "Dhaka", success: false });
   } else if (what === "sim") {
@@ -137,11 +146,7 @@ function buttons(waiting) {
   document.querySelectorAll("#actions button").forEach(b => b.disabled = waiting || !session);
 }
 
-for (const text of RULES) {
-  const item = document.createElement("li");
-  item.textContent = text;
-  document.getElementById("rules").append(item);
-}
+document.getElementById("rules").value = RULES.join("\n");
 document.getElementById("start").onclick = () => click("start");
 document.querySelectorAll("[data-do]").forEach(b => b.onclick = () => click(b.dataset.do));
 buttons(false);

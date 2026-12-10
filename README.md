@@ -27,8 +27,9 @@ request -> validate -> put in order -> bank checks -> rules -> ledger -> reply
 
 ### Checking the AI
 - Decision, reason, freeze and stop are read from the fixed outcome words by code.
-- Every number and quoted word in the sentence must appear in the JSON.
-- A rule that fails the check is retried. If it still fails we answer `422` and keep the old rules.
+- Numbers, quoted words and comparison words ("or more", "less than" ...) in the sentence are compared with the JSON.
+- A doubtful translation is retried. If no better one arrives, the best valid one is used.
+- If a rule cannot be translated at all, we answer `422` and keep the old rules.
 - The backup parser only answers when it is sure, otherwise it gives up.
 
 ## Run it
@@ -47,6 +48,10 @@ Use **one worker only**, because all state is in memory.
 
 ```
 python test_edge.py
+python test_hidden.py
+python test_features.py
+python test_translate.py accuracy      # uses Gemini
+python test_translate_features.py      # uses Gemini
 python backup_parser.py
 python test_night0.py http://127.0.0.1:8000 path/to/Night_Watch_Night_0.json
 ```

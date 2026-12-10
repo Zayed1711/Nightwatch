@@ -32,6 +32,18 @@ request -> validate -> put in order -> bank checks -> rules -> ledger -> reply
 - If a rule cannot be translated at all, we answer `422` and keep the old rules.
 - The backup parser only answers when it is sure, otherwise it gives up.
 
+## Writing rules
+- Give exact numbers, like `3 or more` and `10 minutes`. Words like "short" or "small" cannot be measured, so such a condition is never true.
+- Only certain time windows exist (listed in `features.py`). Something like "every 2-3 hours" is not supported.
+- Say `approve it`, `hold it` or `decline it`, not "block the account". To freeze, add `freeze the account`.
+- End with `keep checking the rest` or `don't check any further rules`.
+
+Example:
+
+> If this account sent 3 or more outgoing payments (transfers, MFS cash-outs, card payments or bill payments) in the 10 minutes before this one, and the amount is 500 Taka or less, decline it as card testing, freeze the account, and don't check any further rules.
+
+On the demo page, press **Test my rule** four times with 49 Taka: three payments pass and the fourth is blocked.
+
 ## Run it
 
 Needs Python 3.10+ and a Gemini API key.
